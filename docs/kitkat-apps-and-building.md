@@ -14,12 +14,15 @@ If you compile Rust or C/C++ native libraries (`NativeActivity`) for Android 4.4
 3. **`NativeActivity` does not resolve sibling `DT_NEEDED` libraries (`libc++_shared.so`) on KitKat:**
    - On Android 4.4, `dlopen` on `/data/app-lib/<pkg>/libapp.so` does not search `/data/app-lib/<pkg>/` for `libc++_shared.so` (fixed in Android 5.0 Lollipop).
    - **Fix:** Avoid `libc++_shared.so` (link static C++ or disable optional C++ crates like `openh264`), and avoid hard-linking `libmediandk.so` (added in API 21).
-4. **Missing Bionic API 21+ / 23+ symbols imported by Rust `std`:**
+4. **Missing Bionic API 21+ / 23+ symbols & Linux 3.4 quirks:**
    - Rust's `armv7-linux-androideabi` stdlib targets API 21+ and references 4 strong symbols absent from KitKat's `libc.so`:
      - `epoll_create1` → forward directly to Linux ARM syscall `357` (`SYS_epoll_create1`, supported by Linux 3.4.39)
      - `stderr` → initialize in `.init_array` to `&__sF[2]` (`sizeof(FILE) == 84`, offset `168` in KitKat Bionic)
      - `__register_atfork` → no-op stub returning `0`
      - `dl_iterate_phdr` → no-op stub returning `0` (safe with `panic = "abort"`)
+   - **Quick Share / mDNS (`SO_REUSEPORT`):** Linux 3.4.39 predates `SO_REUSEPORT` (added in Linux 3.9), returning `ENOPROTOOPT` (92) and causing `mdns_sd` to skip interfaces. Intercepting `setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, ...)` to return `0` (and forwarding all other options via `SYS_setsockopt = 294`) restores LAN Quick Share mDNS discovery.
+   - **Audio (`libaaudio.so`):** AAudio was introduced in Android 8.0 (API 26). Falling back to `dlopen("libOpenSLES.so")` (`SLAndroidSimpleBufferQueueItf`) gives working Internet Radio and alarm audio on Android 4.4.
+   - **Memory telemetry (`/proc/meminfo`):** `MemAvailable:` was added in Linux 3.14; fall back to `MemFree + Buffers + Cached` on Linux 3.4.
 
 ## Building `PictureFrame` for KitKat (API 19)
 
